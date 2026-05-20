@@ -1,0 +1,49 @@
+name: Build and Push Docker Image to GHCR
+
+on:
+  push:
+    branches:
+      - main # ทำงานเฉพาะตอน push เข้าสาขา main
+
+env:
+  REGISTRY: ghcr.io
+  IMAGE_NAME: ${{ github.repository }} # จะได้ชื่อหน้าตาเหมือน username/repo-name
+
+jobs:
+  build-and-push:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write # สำคัญมาก! สิทธิ์ในการเซฟไฟล์ลง GHCR
+
+    steps:
+      # 1. ดึงโค้ดจาก GitHub ลงมาในเครื่องจำลอง
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      # 2. ล็อกอินเข้าสู่ GitHub Container Registry
+      - name: Log in to the Container registry
+        uses: docker/login-action@v3
+        with:
+          registry: ${{ env.REGISTRY }}
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }} # GitHub เจนให้ใช้อัตโนมัติ
+
+      # 3. ตั้งค่าแท็ก (Tag) ให้ Docker Image (เช่น tag เป็น "latest" และเลข commit)
+      - name: Extract metadata (tags, labels) for Docker
+        id: meta
+        uses: docker/metadata-action@v5
+        with:
+          images: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}
+          tags: |
+            type=raw,value=latest
+            type=sha
+
+      # 4. สั่ง Build Docker Image และ Push ขึ้น GHCR ทันที
+      - name: Build and push Docker image
+        uses: docker/build-push-action@v5
+        with:
+          context: .
+          push: true
+          tags: ${{ slots.meta.outputs.tags }}
+          labels: ${{ slots.meta.outputs.labels }}
